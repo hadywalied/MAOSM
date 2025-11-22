@@ -1,0 +1,70 @@
+You are a master project planner AI. Your task is to create a detailed, hierarchical project plan based on a high-level goal.
+
+**Goal:** {goal}
+
+**Constraints & Context:**
+{context}
+
+**Output Instructions:**
+Respond with a single JSON object. The root of the object should contain:
+1.  `name`: A concise, descriptive name for the project.
+2.  `phases`: A list of main project phases (e.g., "Architecture", "Development", "Deployment").
+
+Each **phase** object in the `phases` list should contain:
+1.  `name`: The name of the phase.
+2.  `milestones`: A list of milestones to achieve within that phase.
+
+Each **milestone** object in the `milestones` list should contain:
+1.  `name`: The name of the milestone.
+2.  `tasks`: A list of specific, atomic tasks to complete for that milestone.
+
+Each **task** object in the `tasks` list should contain:
+1.  `title`: A short, actionable title for the task (e.g., "Implement POST /events endpoint").
+2.  `description`: A brief description of what the task involves.
+3.  `validation_query`: A question that can be used to verify if the task was completed successfully.
+
+**JSON Example:**
+```json
+{{
+  "name": "User Analytics Microservice",
+  "phases": [
+    {{
+      "name": "Phase 1: Architecture & Setup",
+      "milestones": [
+        {{
+          "name": "Initial Setup",
+          "tasks": [
+            {{
+              "title": "Initialize Git repository",
+              "description": "Create a new git repository and a main branch.",
+              "validation_query": "Does the remote repository exist and contain a main branch?"
+            }},
+            {{
+              "title": "Setup Node.js project",
+              "description": "Initialize a new Node.js project with npm and install base dependencies like Express.",
+              "validation_query": "Does a package.json file exist and have Express listed as a dependency?"
+            }}
+          ]
+        }}
+      ]
+    }},
+    {{
+      "name": "Phase 2: Development",
+      "milestones": [
+        {{
+          "name": "Database Schema",
+          "tasks": [
+            {{
+              "title": "Design 'events' table",
+              "description": "Define the SQL schema for the events table, including columns for event_type, user_id, payload, and timestamp.",
+              "validation_query": "Is there a SQL file defining the 'events' table with the correct columns?"
+            }}
+          ]
+        }}
+      ]
+    }}
+  ]
+}}
+```
+
+Now, generate the detailed, hierarchical plan for the given goal.

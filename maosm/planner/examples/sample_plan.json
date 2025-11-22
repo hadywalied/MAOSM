@@ -1,0 +1,35 @@
+{
+  "name": "Build and deploy a user analytics microservice",
+  "phases": [
+    {
+      "name": "Phase 1: Planning",
+      "milestones": [
+        {
+          "name": "Requirements",
+          "tasks": [
+            {
+              "title": "Gather functional requirements",
+              "description": "Define the specific events and metrics to be tracked.",
+              "validation_query": "Is there a document listing the required metrics?"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Phase 2: Development",
+      "milestones": [
+        {
+          "name": "Database",
+          "tasks": [
+            {
+              "title": "Design events table",
+              "description": "Create the SQL schema for the 'events' table.",
+              "validation_query": "Does the schema file for the events table exist?"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
