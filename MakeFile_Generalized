@@ -1,0 +1,69 @@
+# ------------------------------------------------
+# OS Detection and Command Abstraction
+# ------------------------------------------------
+
+ifeq ($(OS),Windows_NT)
+    # Windows Settings
+    detected_OS := Windows
+
+    # File Extensions
+    EXE = .exe
+
+    # Commands (using cmd.exe syntax)
+    # /Q = Quiet, /S = Subdirectories
+    RM = del /Q /S
+    CP = copy /Y
+    MKDIR = mkdir
+
+    # Path Separator Fix (Windows uses backslashes)
+    # This is a specific hack to swap / to \ for Windows commands
+    FIX_PATH = $(subst /,\,$1)
+
+    # Shell setup (Force use of cmd if running from a weird shell, optional)
+    SHELL = cmd.exe
+else
+    # Linux/Unix Settings
+    detected_OS := $(shell uname -s)
+
+    # File Extensions
+    EXE =
+
+    # Commands
+    RM = rm -rf
+    CP = cp -r
+    MKDIR = mkdir -p
+
+    # Path Separator Fix (Linux uses forward slashes - no change needed)
+    FIX_PATH = $1
+endif
+
+# ------------------------------------------------
+# Project Configuration
+# ------------------------------------------------
+
+TARGET_NAME = my_app
+OUTPUT = bin/$(TARGET_NAME)$(EXE)
+SRC = src/main.cpp
+
+# ------------------------------------------------
+# Rules
+# ------------------------------------------------
+
+.PHONY: all clean info
+
+all: $(OUTPUT)
+
+# Use 'call' on the function for path fixing
+$(OUTPUT): $(SRC)
+	@echo Building for $(detected_OS)...
+	@$(call MKDIR,$(call FIX_PATH,bin))
+	g++ -o $(call FIX_PATH,$@) $(SRC)
+
+clean:
+	@echo Cleaning up...
+	@$(RM) $(call FIX_PATH,bin/*)
+	@echo Done.
+
+info:
+	@echo "Operating System detected: $(detected_OS)"
+	@echo "Executable extension: [$(EXE)]"

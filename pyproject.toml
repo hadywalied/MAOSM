@@ -1,0 +1,39 @@
+[project]
+name = "maosm"
+version = "0.1.0"
+description = "A production system where a “Planner Agent” creates a full project plan and multiple “Executor Agents” carry it out using vector search, external tools, episodic memory, and constraints."
+readme = "maosm/README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "qdrant-client[fastembed]",
+    "sqlalchemy",
+    "aiosqlite",
+    "pydantic",
+    "httpx",
+    "pydantic-settings",
+    "rich",
+    "watchfiles",
+    "sentence-transformers>=5.1.2",
+    "python-multipart",
+    "google-generativeai",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "ruff",
+    "pytest-asyncio",
+    "pytest-mock",
+]
+
+[tool.ruff]
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+
+[tool.setuptools]
+packages = ["maosm"]
+

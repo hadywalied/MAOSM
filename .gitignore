@@ -1,0 +1,34 @@
+# Environments
+.env
+.env.*
+!.env.example
+
+# IDEs
+.idea/
+
+# Python
+__pycache__/
+*.pyc
+build/
+dist/
+*.egg-info/
+.venv/
+uv.lock
+*.db
+*.sqlite
+
+# Logs
+*.log
+
+# Storage
+storage/
+
+# Markdown
+*.md
+!README.md
+!maosm/README.md
+!maosm/dashboard/README.md
+
+# Next.js
+maosm/dashboard/.next/
+maosm/dashboard/node_modules/
