@@ -1,25 +1,34 @@
 from pathlib import Path
 from typing import Optional
+import os
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Project root directory
+# Project root directory (where code is installed)
 ROOT_DIR = Path(__file__).parent.parent.parent
+
+# Storage directory - defaults to CWD, can be overridden via env var
+# This allows each project to have isolated storage
+STORAGE_DIR = Path(os.getenv('MAOSM_STORAGE_DIR', './storage')).resolve()
 
 class Settings(BaseSettings):
     """
     Configuration for the MAOSM orchestrator.
     Reads settings from environment variables or a .env file.
+    
+    Storage is CWD-based by default for project isolation.
+    Override with MAOSM_STORAGE_DIR environment variable for global installation.
     """
     model_config = SettingsConfigDict(env_file=ROOT_DIR / '.env', env_file_encoding='utf-8', extra='ignore')
 
     # --- Storage Paths ---
-    DB_PATH: Path = ROOT_DIR / "storage" / "maosm.db"
-    QDRANT_PATH: Path = ROOT_DIR / "storage" / "qdrant"
-    MODELS_PATH: Path = ROOT_DIR / "storage" / "models"
-    LOGS_PATH: Path = ROOT_DIR / "storage" / "logs"
-    ARTIFACTS_PATH: Path = ROOT_DIR / "storage" / "artifacts"
-    SCRATCH_PATH: Path = ROOT_DIR / "storage" / "scratch"
+    # All storage paths now use STORAGE_DIR (CWD-based by default)
+    DB_PATH: Path = STORAGE_DIR / "maosm.db"
+    QDRANT_PATH: Path = STORAGE_DIR / "qdrant"
+    MODELS_PATH: Path = STORAGE_DIR / "models"
+    LOGS_PATH: Path = STORAGE_DIR / "logs"
+    ARTIFACTS_PATH: Path = STORAGE_DIR / "artifacts"
+    SCRATCH_PATH: Path = STORAGE_DIR / "scratch"
 
     # --- LLM Provider Configuration ---
     LLM_PROVIDER: str = "lm_studio"  # Options: lm_studio, ollama, anthropic, google

@@ -88,6 +88,38 @@ graph TD
     ```
     The UI will be available at `http://localhost:3000`.
 
+## Storage and Project Isolation
+
+MAOSM uses **current working directory (CWD) based storage** by default. This means:
+
+-   Each project directory has its own isolated database and vector store
+-   Running MAOSM from different directories creates separate instances
+-   Your plans, tasks, and knowledge are project-specific
+
+**Storage Location**: `./storage/` in your current working directory
+
+**Example**:
+```bash
+# Project A
+cd /path/to/project-a
+python launcher.py
+# → Uses /path/to/project-a/storage/
+
+# Project B
+cd /path/to/project-b
+python launcher.py
+# → Uses /path/to/project-b/storage/
+```
+
+**Global Installation** (optional):
+```bash
+export MAOSM_STORAGE_DIR=~/.maosm
+python launcher.py
+# → Uses ~/.maosm/storage/ regardless of current directory
+```
+
+**Note**: The storage directory is where MAOSM keeps its internal state (database, Qdrant). This is separate from the "plan working directory" where agents execute tasks (configured per plan).
+
 ## Usage Example: Creating a Snake Game
 
 Here is how you can use MAOSM to build a simple software project.
