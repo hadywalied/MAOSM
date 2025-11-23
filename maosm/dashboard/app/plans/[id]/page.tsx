@@ -20,7 +20,11 @@ import {
     Edit2,
     Save,
     X,
-    GripVertical
+    GripVertical,
+    StopCircle,
+    FolderOpen,
+    ChevronDown,
+    ChevronUp
 } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 
@@ -43,6 +47,9 @@ export default function PlanDetailPage({ params }: { params: Promise<{ id: strin
     const [newTaskTitle, setNewTaskTitle] = useState('');
     const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
     const [editForm, setEditForm] = useState<{ title: string; description: string }>({ title: '', description: '' });
+    const [isChangingDirectory, setIsChangingDirectory] = useState(false);
+    const [newDirectory, setNewDirectory] = useState('');
+    const [directoryError, setDirectoryError] = useState<string | null>(null);
 
     const { data: plan, isLoading: planLoading } = useQuery({
         queryKey: ['plan', planId],
@@ -62,6 +69,45 @@ export default function PlanDetailPage({ params }: { params: Promise<{ id: strin
     const pausePlanMutation = useMutation({
         mutationFn: () => api.pausePlan(planId),
         onSuccess: () => queryClient.invalidateQueries({ queryKey: ['plan', planId] }),
+    });
+
+    const stopPlanMutation = useMutation({
+        mutationFn: async () => {
+            const response = await fetch(`http://localhost:8000/plans/${planId}/stop`, {
+                method: 'POST',
+            });
+            if (!response.ok) throw new Error('Failed to stop plan');
+            return response.json();
+        },
+        onSuccess: (data) => {
+            queryClient.invalidateQueries({ queryKey: ['plan', planId] });
+            queryClient.invalidateQueries({ queryKey: ['tasks'] });
+            alert(`Stopped ${data.tasks_stopped} tasks`);
+        },
+    });
+
+    const changeDirectoryMutation = useMutation({
+        mutationFn: async (directory: string) => {
+            const response = await fetch(`http://localhost:8000/plans/${planId}/working-directory?new_directory=${encodeURIComponent(directory)}`, {
+                method: 'PUT',
+            });
+            if (!response.ok) {
+                const error = await response.json();
+                throw new Error(error.detail || 'Failed to change directory');
+            }
+            return response.json();
+        },
+        onSuccess: (data) => {
+            queryClient.invalidateQueries({ queryKey: ['plan', planId] });
+            queryClient.invalidateQueries({ queryKey: ['tasks'] });
+            setIsChangingDirectory(false);
+            setNewDirectory('');
+            setDirectoryError(null);
+            alert(data.note);
+        },
+        onError: (error: any) => {
+            setDirectoryError(error.message);
+        },
     });
 
     const createTaskMutation = useMutation({
@@ -174,6 +220,20 @@ export default function PlanDetailPage({ params }: { params: Promise<{ id: strin
                         </div>
                     </div>
                     <div className="flex gap-2">
+                        {plan.status === 'running' && (
+                            <button
+                                onClick={() => {
+                                    if (confirm('This will stop all running tasks. Continue?')) {
+                                        stopPlanMutation.mutate();
+                                    }
+                                }}
+                                disabled={stopPlanMutation.isPending}
+                                className="inline-flex items-center gap-2 rounded-lg bg-red-600/20 border border-red-600/50 px-4 py-2 text-sm font-medium text-red-400 hover:bg-red-600/30 transition-colors"
+                            >
+                                <StopCircle className="h-4 w-4" />
+                                Stop All Tasks
+                            </button>
+                        )}
                         {plan.status === 'running' ? (
                             <button
                                 onClick={() => pausePlanMutation.mutate()}
@@ -243,6 +303,77 @@ export default function PlanDetailPage({ params }: { params: Promise<{ id: strin
                         </div>
                     </div>
                 </CardContent>
+            </Card>
+
+            {/* Change Working Directory */}
+            <Card>
+                <CardHeader className="cursor-pointer" onClick={() => setIsChangingDirectory(!isChangingDirectory)}>
+                    <div className="flex items-center justify-between">
+                        <div>
+                            <CardTitle className="flex items-center gap-2">
+                                <FolderOpen className="h-5 w-5" />
+                                Working Directory
+                            </CardTitle>
+                            <CardDescription>
+                                {plan.working_directory || 'Not set'}
+                            </CardDescription>
+                        </div>
+                        {isChangingDirectory ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
+                    </div>
+                </CardHeader>
+                {isChangingDirectory && (
+                    <CardContent className="space-y-4">
+                        <div className="p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-lg">
+                            <p className="text-sm text-yellow-400 font-medium mb-2">⚠️ Warning</p>
+                            <p className="text-sm text-gray-300">
+                                Changing the working directory will reset ALL task progress. The new directory must be empty.
+                                This cannot be undone.
+                            </p>
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium mb-2">New Working Directory</label>
+                            <input
+                                type="text"
+                                value={newDirectory}
+                                onChange={(e) => setNewDirectory(e.target.value)}
+                                placeholder="/path/to/new/directory"
+                                className="w-full rounded-md border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white placeholder:text-gray-500 focus:border-blue-500 focus:outline-none"
+                            />
+                        </div>
+                        {directoryError && (
+                            <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg">
+                                <p className="text-sm text-red-400">{directoryError}</p>
+                            </div>
+                        )}
+                        <div className="flex gap-2">
+                            <button
+                                onClick={() => {
+                                    if (!newDirectory.trim()) {
+                                        setDirectoryError('Please enter a directory path');
+                                        return;
+                                    }
+                                    if (confirm('Are you sure? This will reset all task progress.')) {
+                                        changeDirectoryMutation.mutate(newDirectory);
+                                    }
+                                }}
+                                disabled={changeDirectoryMutation.isPending}
+                                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+                            >
+                                {changeDirectoryMutation.isPending ? 'Changing...' : 'Apply Changes'}
+                            </button>
+                            <button
+                                onClick={() => {
+                                    setIsChangingDirectory(false);
+                                    setNewDirectory('');
+                                    setDirectoryError(null);
+                                }}
+                                className="px-4 py-2 border border-gray-700 text-gray-400 rounded-lg hover:bg-gray-800"
+                            >
+                                Cancel
+                            </button>
+                        </div>
+                    </CardContent>
+                )}
             </Card>
 
             <div className="grid gap-6 lg:grid-cols-3">

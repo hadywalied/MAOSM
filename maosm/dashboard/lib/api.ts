@@ -152,4 +152,36 @@ export const api = {
         if (!res.ok) throw new Error('Failed to search memory');
         return res.json();
     },
+
+    // Generic HTTP methods for flexible API access
+    async get(endpoint: string): Promise<any> {
+        const res = await fetch(`${API_BASE_URL}${endpoint}`);
+        if (!res.ok) throw new Error(`GET ${endpoint} failed`);
+        return res.json();
+    },
+
+    async post(endpoint: string, data?: any, options?: { params?: Record<string, string> }): Promise<any> {
+        let url = `${API_BASE_URL}${endpoint}`;
+        if (options?.params) {
+            const params = new URLSearchParams(options.params);
+            url += `?${params.toString()}`;
+        }
+        const res = await fetch(url, {
+            method: 'POST',
+            headers: data ? { 'Content-Type': 'application/json' } : undefined,
+            body: data ? JSON.stringify(data) : undefined,
+        });
+        if (!res.ok) throw new Error(`POST ${endpoint} failed`);
+        return res.json();
+    },
+
+    async put(endpoint: string, data: any): Promise<any> {
+        const res = await fetch(`${API_BASE_URL}${endpoint}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data),
+        });
+        if (!res.ok) throw new Error(`PUT ${endpoint} failed`);
+        return res.json();
+    },
 };
