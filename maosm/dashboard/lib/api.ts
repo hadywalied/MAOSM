@@ -96,6 +96,14 @@ export const api = {
         if (!res.ok) throw new Error('Failed to delete task');
     },
 
+    async updateTaskOrder(id: string, newOrder: number): Promise<{ message: string; task_id: string; new_order: number }> {
+        const res = await fetch(`${API_BASE_URL}/tasks/${id}/order?new_order=${newOrder}`, {
+            method: 'PUT',
+        });
+        if (!res.ok) throw new Error('Failed to update task order');
+        return res.json();
+    },
+
     // System status (derived from other endpoints)
     async getSystemStatus(): Promise<SystemStatus> {
         const [health, tasks] = await Promise.all([

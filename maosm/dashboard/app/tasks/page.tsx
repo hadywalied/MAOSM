@@ -1,11 +1,12 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import Link from 'next/link';
 import { Activity, CheckCircle2, Clock, XCircle, AlertTriangle, Filter } from 'lucide-react';
+import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 
 const statusConfig = {
   pending: { label: 'Pending', color: 'bg-gray-500/10 text-gray-400 border-gray-500/20', icon: Clock },
@@ -16,6 +17,7 @@ const statusConfig = {
 };
 
 export default function TasksPage() {
+  const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -23,7 +25,40 @@ export default function TasksPage() {
     queryKey: ['tasks'],
     queryFn: () => api.getTasks(),
     refetchInterval: 5000, // Poll every 5 seconds
+    select: (data) => [...data].sort((a, b) => (a.order || 0) - (b.order || 0)), // Sort by order initially
   });
+
+  const updateTaskMutation = useMutation({
+    mutationFn: ({ taskId, order }: { taskId: string; order: number }) =>
+      api.updateTask(taskId, { order }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tasks'] });
+    },
+  });
+
+  const onDragEnd = useCallback(
+    async (result) => {
+      if (!result.destination || !tasks) {
+        return;
+      }
+
+      const reorderedTasks = Array.from(tasks);
+      const [movedTask] = reorderedTasks.splice(result.source.index, 1);
+      reorderedTasks.splice(result.destination.index, 0, movedTask);
+
+      // Optimistically update the cache
+      queryClient.setQueryData(['tasks'], reorderedTasks.map((task, index) => ({ ...task, order: index })));
+
+      // Update backend for all reordered tasks
+      for (let i = 0; i < reorderedTasks.length; i++) {
+        const task = reorderedTasks[i];
+        if (task.order !== i) { // Only update if order has changed
+          await updateTaskMutation.mutateAsync({ taskId: task.id, order: i });
+        }
+      }
+    },
+    [tasks, queryClient, updateTaskMutation]
+  );
 
   // Filter tasks
   const filteredTasks = tasks?.filter(task => {
@@ -155,41 +190,54 @@ export default function TasksPage() {
               </p>
             </div>
           ) : (
-            <div className="space-y-2">
-              {filteredTasks.map((task) => {
-                const StatusIcon = statusConfig[task.status as keyof typeof statusConfig]?.icon || Clock;
-                const statusStyle = statusConfig[task.status as keyof typeof statusConfig]?.color || statusConfig.pending.color;
-                
-                return (
-                  <Link
-                    key={task.id}
-                    href={`/tasks/${task.id}`}
-                    className="block p-4 rounded-lg border border-gray-800 hover:border-gray-700 hover:bg-gray-900/50 transition-colors"
-                  >
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-3 mb-2">
-                          <h3 className="font-medium text-white truncate">{task.title}</h3>
-                          <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusStyle}`}>
-                            <StatusIcon className="h-3 w-3" />
-                            {statusConfig[task.status as keyof typeof statusConfig]?.label || task.status}
-                          </span>
-                        </div>
-                        {task.description && (
-                          <p className="text-sm text-gray-400 line-clamp-2">{task.description}</p>
-                        )}
-                        <div className="flex items-center gap-4 mt-2 text-xs text-gray-500">
-                          <span>Plan: {task.plan_id?.slice(0, 8)}...</span>
-                          {task.created_at && (
-                            <span>Created: {new Date(task.created_at).toLocaleString()}</span>
+            <DragDropContext onDragEnd={onDragEnd}>
+              <Droppable droppableId="tasks-list">
+                {(provided) => (
+                  <div {...provided.droppableProps} ref={provided.innerRef} className="space-y-2">
+                    {filteredTasks.map((task, index) => {
+                      const StatusIcon = statusConfig[task.status as keyof typeof statusConfig]?.icon || Clock;
+                      const statusStyle = statusConfig[task.status as keyof typeof statusConfig]?.color || statusConfig.pending.color;
+                      
+                      return (
+                        <Draggable key={task.id} draggableId={task.id} index={index}>
+                          {(provided) => (
+                            <Link
+                              href={`/tasks/${task.id}`}
+                              ref={provided.innerRef}
+                              {...provided.draggableProps}
+                              {...provided.dragHandleProps}
+                              className="block p-4 rounded-lg border border-gray-800 hover:border-gray-700 hover:bg-gray-900/50 transition-colors"
+                            >
+                              <div className="flex items-start justify-between gap-4">
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center gap-3 mb-2">
+                                    <h3 className="font-medium text-white truncate">{task.title}</h3>
+                                    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusStyle}`}>
+                                      <StatusIcon className="h-3 w-3" />
+                                      {statusConfig[task.status as keyof typeof statusConfig]?.label || task.status}
+                                    </span>
+                                  </div>
+                                  {task.description && (
+                                    <p className="text-sm text-gray-400 line-clamp-2">{task.description}</p>
+                                  )}
+                                  <div className="flex items-center gap-4 mt-2 text-xs text-gray-500">
+                                    <span>Plan: {task.plan_id?.slice(0, 8)}...</span>
+                                    {task.created_at && (
+                                      <span>Created: {new Date(task.created_at).toLocaleString()}</span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            </Link>
                           )}
-                        </div>
-                      </div>
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
+                        </Draggable>
+                      );
+                    })}
+                    {provided.placeholder}
+                  </div>
+                )}
+              </Droppable>
+            </DragDropContext>
           )}
         </CardContent>
       </Card>

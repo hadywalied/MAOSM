@@ -22,6 +22,8 @@ export interface Task {
     validation_query: string;
     dependencies: string;
     status: 'pending' | 'in_progress' | 'completed' | 'failed' | 'dlq';
+    order?: number;
+    display_order?: number;
     created_at: string;
     updated_at: string;
 }

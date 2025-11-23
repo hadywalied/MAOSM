@@ -33,12 +33,20 @@ class Settings(BaseSettings):
     ANTHROPIC_API_KEY: Optional[str] = None
     GOOGLE_API_KEY: Optional[str] = None
     MISTRAL_API_KEY: Optional[str] = None
+    OPENAI_API_KEY: Optional[str] = None  # For Codex CLI
 
     # Model Selection
     PLANNER_MODEL: str = "mistralai/devstral-small-2507"
     EXECUTOR_MODEL: str = "mistralai/devstral-small-2507"
     EMBEDDING_MODEL: str = "text-embedding-nomic-embed-text-v1.5"
     LLM_TIMEOUT: float = 300.0
+
+    # --- CLI Coding Assistants (Optional) ---
+    # Enable CLI-based coding assistants as executor tools
+    ENABLE_CODEX_CLI: bool = False
+    ENABLE_CLAUDE_CODE: bool = False
+    ENABLE_GEMINI_CLI: bool = False
+    CLI_TOOL_TIMEOUT: int = 300  # Timeout for CLI tool execution in seconds (5 minutes)
 
     # Legacy (for backwards compatibility)
     LM_STUDIO_API_URL: str = "http://localhost:1234/v1"

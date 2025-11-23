@@ -7,6 +7,7 @@ from pydantic import BaseModel
 class TaskBase(BaseModel):
     title: str
     description: Optional[str] = None
+    order: Optional[int] = None
     est_hours: Optional[float] = None
     risk: Optional[str] = None
     validation_query: Optional[str] = None
@@ -18,6 +19,7 @@ class TaskCreate(TaskBase):
 class TaskUpdate(BaseModel):
     title: Optional[str] = None
     description: Optional[str] = None
+    order: Optional[int] = None
     est_hours: Optional[float] = None
     risk: Optional[str] = None
     validation_query: Optional[str] = None
@@ -28,6 +30,8 @@ class Task(TaskBase):
     id: str
     plan_id: str
     status: str
+    order: int
+    display_order: int
     created_at: datetime
     updated_at: datetime
 
@@ -49,6 +53,7 @@ class Plan(PlanBase):
     working_directory: Optional[str] = None
     status: str
     created_at: datetime
+    constraints: Optional[str] = None
     tasks: List[Task] = []
 
     class Config:

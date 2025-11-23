@@ -127,16 +127,22 @@ class Scheduler:
                 "validation_query": task.validation_query
             }
 
-            # Fetch plan to get working_directory
+            # Fetch plan to get working_directory and constraints
             from .db.models import Plan
             result_plan = await session.execute(select(Plan).where(Plan.id == task.plan_id))
             plan = result_plan.scalars().first()
             working_directory = plan.working_directory if plan else None
+            constraints = plan.constraints if plan else None
 
             # Instantiate Executor Agent
             # We access memory from app_state passed during init
             memory = self.app_state.qdrant_memory
-            agent = ExecutorAgent(task=task_dict, memory=memory, working_directory=working_directory)
+            agent = ExecutorAgent(
+                task=task_dict, 
+                memory=memory, 
+                working_directory=working_directory,
+                constraints=constraints
+            )
 
             try:
                 result = await agent.execute()
@@ -162,12 +168,63 @@ class Scheduler:
 
                 await session.commit()
                 print(f"Task {task_id} execution finished with status: {task.status}")
+                
+                # Check if all tasks in the plan are done and update plan status
+                await self.check_and_update_plan_status(session, task.plan_id)
 
             except Exception as e:
                 print(f"Task {task_id} execution failed: {e}")
                 task.status = 'failed'
                 task.last_error = str(e)
                 await session.commit()
+                
+                # Check plan status even on failure
+                await self.check_and_update_plan_status(session, task.plan_id)
+
+    async def check_and_update_plan_status(self, session, plan_id: str):
+        """
+        Checks if all tasks in a plan are in terminal states and updates plan status accordingly.
+        - If all tasks completed: plan status = 'completed'
+        - If any tasks failed/dlq and no pending tasks: plan status = 'failed'
+        """
+        from .db.models import Plan
+        
+        # Get all tasks for this plan
+        result = await session.execute(
+            select(Task).where(Task.plan_id == plan_id)
+        )
+        tasks = result.scalars().all()
+        
+        if not tasks:
+            return  # No tasks, nothing to update
+        
+        # Count task statuses
+        completed_count = sum(1 for t in tasks if t.status == 'completed')
+        failed_count = sum(1 for t in tasks if t.status in ['failed', 'dlq'])
+        pending_count = sum(1 for t in tasks if t.status in ['pending', 'in_progress'])
+        
+        # Get the plan
+        plan_result = await session.execute(
+            select(Plan).where(Plan.id == plan_id)
+        )
+        plan = plan_result.scalars().first()
+        
+        if not plan:
+            return
+        
+        # Update plan status based on task states
+        if completed_count == len(tasks):
+            # All tasks completed successfully
+            if plan.status != 'completed':
+                plan.status = 'completed'
+                await session.commit()
+                print(f"✓ Plan {plan_id} marked as COMPLETED - all {len(tasks)} tasks done")
+        elif pending_count == 0 and failed_count > 0:
+            # No pending tasks but some failed
+            if plan.status != 'failed':
+                plan.status = 'failed'
+                await session.commit()
+                print(f"✗ Plan {plan_id} marked as FAILED - {failed_count} tasks failed, no pending tasks")
 
     async def create_semantic_summary(self, session, plan_id: str):
         """

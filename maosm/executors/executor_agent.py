@@ -15,12 +15,55 @@ class ExecutorAgent:
     """
     The Executor Agent is responsible for carrying out a single, atomic task.
     """
-    def __init__(self, task: dict, memory: QdrantMemory, working_directory: str = None):
+    def __init__(self, task: dict, memory: QdrantMemory, working_directory: str = None, constraints: list[str] = None):
         self.task = task
         self.memory = memory
         self.working_directory = working_directory or "."
+        self.constraints = constraints or []
         self.fs_tool = FileSystemTool(root_dir=self.working_directory)
         self.shell_tool = ShellTool(cwd=self.working_directory)
+        
+        # Initialize CLI coding assistants if enabled
+        self.codex_tool = None
+        self.claude_tool = None
+        self.gemini_tool = None
+        
+        if settings.ENABLE_CODEX_CLI:
+            try:
+                from maosm.orchestrator.tool_interfaces.codex_cli_tool import CodexCLITool
+                self.codex_tool = CodexCLITool(
+                    working_directory=self.working_directory,
+                    api_key=settings.OPENAI_API_KEY
+                )
+                self.codex_tool.setup_isolated_config()
+                print(f"Codex CLI tool enabled for task {self.task.get('id')}")
+            except Exception as e:
+                print(f"Failed to initialize Codex CLI tool: {e}")
+        
+        if settings.ENABLE_CLAUDE_CODE:
+            try:
+                from maosm.orchestrator.tool_interfaces.claude_code_tool import ClaudeCodeTool
+                self.claude_tool = ClaudeCodeTool(
+                    working_directory=self.working_directory,
+                    api_key=settings.ANTHROPIC_API_KEY
+                )
+                self.claude_tool.setup_isolated_config()
+                print(f"Claude Code tool enabled for task {self.task.get('id')}")
+            except Exception as e:
+                print(f"Failed to initialize Claude Code tool: {e}")
+        
+        if settings.ENABLE_GEMINI_CLI:
+            try:
+                from maosm.orchestrator.tool_interfaces.gemini_cli_tool import GeminiCLITool
+                self.gemini_tool = GeminiCLITool(
+                    working_directory=self.working_directory,
+                    api_key=settings.GOOGLE_API_KEY
+                )
+                self.gemini_tool.setup_isolated_config()
+                print(f"Gemini CLI tool enabled for task {self.task.get('id')}")
+            except Exception as e:
+                print(f"Failed to initialize Gemini CLI tool: {e}")
+        
         self.tools = {
             "read_file": {
                 "callable": self.fs_tool.read_file,
@@ -44,12 +87,50 @@ class ExecutorAgent:
             },
         }
 
+        # Add CLI assistant tools if enabled
+        if self.gemini_tool:
+            self.tools["gemini_assistant"] = {
+                "callable": lambda task_description, timeout=None: self.gemini_tool.execute(
+                    task_description,
+
+                    timeout=timeout or settings.CLI_TOOL_TIMEOUT,
+                    model="gemini-2.0-flash-exp"  # Auto-configure model
+                ),
+                "description": "**PRIMARY EXECUTOR**: Delegate all coding tasks to Gemini CLI. Use this for any code writing, debugging, or file operations. Gemini can access all tools and coordinate the work.",
+                "args": {"task_description": "string", "timeout": "int (optional)"},
+            }
+        
+        if self.codex_tool:
+            self.tools["codex_assistant"] = {
+                "callable": lambda task_description, timeout=None: self.codex_tool.execute(
+                    task_description, 
+                    timeout=timeout or settings.CLI_TOOL_TIMEOUT
+                ),
+                "description": "Delegate complex coding tasks to OpenAI Codex CLI. Use for multi-file refactoring, bug fixing, or code generation that requires deep reasoning.",
+                "args": {"task_description": "string", "timeout": "int (optional)"},
+            }
+        
+        if self.claude_tool:
+            self.tools["claude_assistant"] = {
+                "callable": lambda task_description, timeout=None: self.claude_tool.execute(
+                    task_description,
+                    timeout=timeout or settings.CLI_TOOL_TIMEOUT
+                ),
+                "description": "Delegate complex coding tasks to Claude Code CLI. Best for comprehensive refactoring, architecture changes, and tasks requiring best-in-class reasoning.",
+                "args": {"task_description": "string", "timeout": "int (optional)"},
+            }
+
         # Initialize LLM provider
         self.llm_provider = self._create_llm_provider()
 
     def _generate_tools_prompt(self) -> str:
         """Generates the tool listing part of the prompt."""
         prompt_parts = ["Available Tools:"]
+        
+        # If Gemini CLI is enabled, prioritize it
+        if self.gemini_tool:
+            prompt_parts.append("\n**PREFERRED TOOL**: Use 'gemini_assistant' for all coding tasks. It is your primary tool for execution.\n")
+        
         for name, details in self.tools.items():
             arg_defs = ", ".join([f'{k}: {v}' for k, v in details["args"].items()])
             prompt_parts.append(f'- {name}({arg_defs})  # {details["description"]}')
@@ -126,9 +207,37 @@ class ExecutorAgent:
 
             # Extract content from response
             content = response['choices'][0]['message']['content']
-            return json.loads(content)
+            
+            # Log the raw response for debugging
+            print(f"LLM Response (first 200 chars): {content[:200]}")
+            
+            # Check if content is empty
+            if not content or content.strip() == "":
+                print("ERROR: LLM returned empty response")
+                return {"action": "error", "reason": "LLM returned empty response"}
+            
+            # Try to parse as JSON
+            try:
+                return json.loads(content)
+            except json.JSONDecodeError as je:
+                # LLM might have wrapped JSON in markdown code blocks
+                print(f"JSON parsing failed: {je}")
+                print(f"Attempting to extract JSON from markdown...")
+                
+                # Try to extract JSON from markdown code blocks
+                import re
+                json_match = re.search(r'```(?:json)?\s*({.*?})\s*```', content, re.DOTALL)
+                if json_match:
+                    try:
+                        return json.loads(json_match.group(1))
+                    except json.JSONDecodeError:
+                        pass
+                
+                print(f"ERROR: Could not parse LLM response as JSON. Response: {content}")
+                return {"action": "error", "reason": f"Invalid JSON response: {str(je)}"}
+                
         except Exception as e:
-            print(f"LLM call failed: {e}")
+            print(f"LLM call failed with exception: {e}")
             return {"action": "error", "reason": str(e)}
 
     async def execute_tool(self, tool_name: str, tool_args: dict) -> str:
@@ -188,10 +297,35 @@ class ExecutorAgent:
             )
 
             content = response['choices'][0]['message']['content']
-            validation_result = json.loads(content)
-            return validation_result
+            
+            # Log validation response for debugging
+            print(f"Validation Response (first 200 chars): {content[:200]}")
+            
+            # Check if content is empty
+            if not content or content.strip() == "":
+                print("ERROR: Validation LLM returned empty response")
+                return {"valid": False, "reason": "Validation LLM returned empty response"}
+            
+            # Try to parse as JSON
+            try:
+                validation_result = json.loads(content)
+                return validation_result
+            except json.JSONDecodeError as je:
+                # Try to extract JSON from markdown code blocks
+                print(f"Validation JSON parsing failed: {je}")
+                import re
+                json_match = re.search(r'```(?:json)?\s*({.*?})\s*```', content, re.DOTALL)
+                if json_match:
+                    try:
+                        return json.loads(json_match.group(1))
+                    except json.JSONDecodeError:
+                        pass
+                
+                print(f"ERROR: Could not parse validation response. Response: {content}")
+                return {"valid": False, "reason": f"Validation JSON parse error: {str(je)}"}
+                
         except Exception as e:
-            print(f"Validation LLM call failed: {e}")
+            print(f"Validation LLM call failed with exception: {e}")
             # If validation fails to run, assume invalid to be safe
             return {"valid": False, "reason": f"Validation error: {str(e)}"}
 
@@ -218,10 +352,19 @@ class ExecutorAgent:
             # 2. Construct Prompt with Scratchpad
             scratchpad_str = "\n".join(scratchpad)
             prompt = f"""
+
 You are an Executor Agent. Your task is: {self.task.get('title')}
 Description: {self.task.get('description')}
 
+IMPORTANT CONSTRAINTS:
+{json.dumps(self.constraints, indent=2) if self.constraints else "None"}
+
+You must respect these constraints when executing the task.
+
 You have completed {step-1} of {max_steps} steps.
+
+Constraints:
+{self.constraints}
 
 Context from Memory:
 {context}

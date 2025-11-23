@@ -19,8 +19,10 @@ import {
     Trash2,
     Edit2,
     Save,
-    X
+    X,
+    GripVertical
 } from 'lucide-react';
+import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 
 const statusConfig = {
     created: { label: 'Created', color: 'bg-gray-500/10 text-gray-400 border-gray-500/20', icon: Clock },
@@ -85,8 +87,27 @@ export default function PlanDetailPage({ params }: { params: Promise<{ id: strin
         onSuccess: () => queryClient.invalidateQueries({ queryKey: ['tasks'] }),
     });
 
-    // Filter tasks for this plan
-    const planTasks = allTasks?.filter(task => task.plan_id === planId) || [];
+    // Filter tasks for this plan and sort by display_order
+    const planTasks = (allTasks?.filter(task => task.plan_id === planId) || [])
+        .sort((a, b) => (a.display_order || 0) - (b.display_order || 0));
+
+    const onDragEnd = (result: any) => {
+        if (!result.destination) return;
+
+        const items = Array.from(planTasks);
+        const [reorderedItem] = items.splice(result.source.index, 1);
+        items.splice(result.destination.index, 0, reorderedItem);
+
+        // Update orders for all affected items
+        items.forEach((task, index) => {
+            if (task.display_order !== index) {
+                // Optimistically update local state if we had it, but here we just call API
+                api.updateTaskOrder(task.id, index).then(() => {
+                    queryClient.invalidateQueries({ queryKey: ['tasks'] });
+                });
+            }
+        });
+    };
 
     // Calculate progress
     const totalTasks = planTasks.length;
@@ -288,109 +309,131 @@ export default function PlanDetailPage({ params }: { params: Promise<{ id: strin
                             {planTasks.length === 0 && !isAddingTask ? (
                                 <p className="text-gray-400 text-center py-8">No tasks in this plan yet</p>
                             ) : (
-                                <div className="space-y-2">
-                                    {planTasks.map(task => {
-                                        const StatusIcon = statusConfig[task.status as keyof typeof statusConfig]?.icon || Clock;
-                                        const statusStyle = statusConfig[task.status as keyof typeof statusConfig]?.color || statusConfig.pending.color;
-                                        const isEditing = editingTaskId === task.id;
-
-                                        return (
+                                <DragDropContext onDragEnd={onDragEnd}>
+                                    <Droppable droppableId="tasks">
+                                        {(provided) => (
                                             <div
-                                                key={task.id}
-                                                className="p-4 rounded-lg border border-gray-800 hover:border-gray-700 transition-colors"
+                                                {...provided.droppableProps}
+                                                ref={provided.innerRef}
+                                                className="space-y-2"
                                             >
-                                                {isEditing ? (
-                                                    <div className="space-y-3">
-                                                        <input
-                                                            type="text"
-                                                            value={editForm.title}
-                                                            onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
-                                                            className="w-full rounded-md border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white placeholder:text-gray-500 focus:border-blue-500 focus:outline-none"
-                                                            placeholder="Task title..."
-                                                        />
-                                                        <textarea
-                                                            value={editForm.description}
-                                                            onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
-                                                            className="w-full rounded-md border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white placeholder:text-gray-500 focus:border-blue-500 focus:outline-none"
-                                                            placeholder="Task description..."
-                                                            rows={2}
-                                                        />
-                                                        <div className="flex gap-2">
-                                                            <button
-                                                                onClick={() => {
-                                                                    updateTaskMutation.mutate({
-                                                                        taskId: task.id,
-                                                                        updates: {
-                                                                            title: editForm.title,
-                                                                            description: editForm.description
-                                                                        }
-                                                                    });
-                                                                }}
-                                                                disabled={!editForm.title.trim() || updateTaskMutation.isPending}
-                                                                className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
-                                                            >
-                                                                <Save className="h-4 w-4" />
-                                                                Save
-                                                            </button>
-                                                            <button
-                                                                onClick={() => setEditingTaskId(null)}
-                                                                className="inline-flex items-center gap-2 rounded-md border border-gray-700 px-3 py-1.5 text-sm text-gray-400 hover:bg-gray-800 hover:text-white"
-                                                            >
-                                                                <X className="h-4 w-4" />
-                                                                Cancel
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                ) : (
-                                                    <div className="group flex items-start justify-between gap-4">
-                                                        <Link href={`/tasks/${task.id}`} className="flex-1 min-w-0">
-                                                            <div className="flex items-center gap-3 mb-1">
-                                                                <h3 className="font-medium text-white group-hover:text-blue-400 transition-colors">{task.title}</h3>
-                                                                <span
-                                                                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusStyle}`}>
-                                                                    <StatusIcon className="h-3 w-3" />
-                                                                    {statusConfig[task.status as keyof typeof statusConfig]?.label || task.status}
-                                                                </span>
-                                                            </div>
-                                                            {task.description && (
-                                                                <p className="text-sm text-gray-400 line-clamp-2">{task.description}</p>
+                                                {planTasks.map((task, index) => {
+                                                    const StatusIcon = statusConfig[task.status as keyof typeof statusConfig]?.icon || Clock;
+                                                    const statusStyle = statusConfig[task.status as keyof typeof statusConfig]?.color || statusConfig.pending.color;
+                                                    const isEditing = editingTaskId === task.id;
+
+                                                    return (
+                                                        <Draggable key={task.id} draggableId={task.id} index={index}>
+                                                            {(provided) => (
+                                                                <div
+                                                                    ref={provided.innerRef}
+                                                                    {...provided.draggableProps}
+                                                                    className="p-4 rounded-lg border border-gray-800 hover:border-gray-700 transition-colors bg-gray-950"
+                                                                >
+                                                                    {isEditing ? (
+                                                                        <div className="space-y-3">
+                                                                            <input
+                                                                                type="text"
+                                                                                value={editForm.title}
+                                                                                onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
+                                                                                className="w-full rounded-md border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white placeholder:text-gray-500 focus:border-blue-500 focus:outline-none"
+                                                                                placeholder="Task title..."
+                                                                            />
+                                                                            <textarea
+                                                                                value={editForm.description}
+                                                                                onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
+                                                                                className="w-full rounded-md border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-white placeholder:text-gray-500 focus:border-blue-500 focus:outline-none"
+                                                                                placeholder="Task description..."
+                                                                                rows={2}
+                                                                            />
+                                                                            <div className="flex gap-2">
+                                                                                <button
+                                                                                    onClick={() => {
+                                                                                        updateTaskMutation.mutate({
+                                                                                            taskId: task.id,
+                                                                                            updates: {
+                                                                                                title: editForm.title,
+                                                                                                description: editForm.description
+                                                                                            }
+                                                                                        });
+                                                                                    }}
+                                                                                    disabled={!editForm.title.trim() || updateTaskMutation.isPending}
+                                                                                    className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
+                                                                                >
+                                                                                    <Save className="h-4 w-4" />
+                                                                                    Save
+                                                                                </button>
+                                                                                <button
+                                                                                    onClick={() => setEditingTaskId(null)}
+                                                                                    className="inline-flex items-center gap-2 rounded-md border border-gray-700 px-3 py-1.5 text-sm text-gray-400 hover:bg-gray-800 hover:text-white"
+                                                                                >
+                                                                                    <X className="h-4 w-4" />
+                                                                                    Cancel
+                                                                                </button>
+                                                                            </div>
+                                                                        </div>
+                                                                    ) : (
+                                                                        <div className="group flex items-start justify-between gap-4">
+                                                                            <div
+                                                                                {...provided.dragHandleProps}
+                                                                                className="mt-1 text-gray-600 hover:text-gray-400 cursor-grab active:cursor-grabbing"
+                                                                            >
+                                                                                <GripVertical className="h-4 w-4" />
+                                                                            </div>
+                                                                            <Link href={`/tasks/${task.id}`} className="flex-1 min-w-0">
+                                                                                <div className="flex items-center gap-3 mb-1">
+                                                                                    <h3 className="font-medium text-white group-hover:text-blue-400 transition-colors">{task.title}</h3>
+                                                                                    <span
+                                                                                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusStyle}`}>
+                                                                                        <StatusIcon className="h-3 w-3" />
+                                                                                        {statusConfig[task.status as keyof typeof statusConfig]?.label || task.status}
+                                                                                    </span>
+                                                                                </div>
+                                                                                {task.description && (
+                                                                                    <p className="text-sm text-gray-400 line-clamp-2">{task.description}</p>
+                                                                                )}
+                                                                            </Link>
+                                                                            <div
+                                                                                className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                                                <button
+                                                                                    onClick={(e) => {
+                                                                                        e.preventDefault();
+                                                                                        setEditingTaskId(task.id);
+                                                                                        setEditForm({
+                                                                                            title: task.title,
+                                                                                            description: task.description || ''
+                                                                                        });
+                                                                                    }}
+                                                                                    className="p-2 text-gray-500 hover:text-blue-400 transition-colors"
+                                                                                    title="Edit Task"
+                                                                                >
+                                                                                    <Edit2 className="h-4 w-4" />
+                                                                                </button>
+                                                                                <button
+                                                                                    onClick={(e) => {
+                                                                                        e.preventDefault();
+                                                                                        if (confirm('Are you sure you want to delete this task?')) {
+                                                                                            deleteTaskMutation.mutate(task.id);
+                                                                                        }
+                                                                                    }}
+                                                                                    className="p-2 text-gray-500 hover:text-red-400 transition-colors"
+                                                                                    title="Delete Task"
+                                                                                >
+                                                                                    <Trash2 className="h-4 w-4" />
+                                                                                </button>
+                                                                            </div>
+                                                                        </div>
+                                                                    )}
+                                                                </div>
                                                             )}
-                                                        </Link>
-                                                        <div
-                                                            className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                            <button
-                                                                onClick={(e) => {
-                                                                    e.preventDefault();
-                                                                    setEditingTaskId(task.id);
-                                                                    setEditForm({
-                                                                        title: task.title,
-                                                                        description: task.description || ''
-                                                                    });
-                                                                }}
-                                                                className="p-2 text-gray-500 hover:text-blue-400 transition-colors"
-                                                                title="Edit Task"
-                                                            >
-                                                                <Edit2 className="h-4 w-4" />
-                                                            </button>
-                                                            <button
-                                                                onClick={(e) => {
-                                                                    e.preventDefault();
-                                                                    if (confirm('Are you sure you want to delete this task?')) {
-                                                                        deleteTaskMutation.mutate(task.id);
-                                                                    }
-                                                                }}
-                                                                className="p-2 text-gray-500 hover:text-red-400 transition-colors"
-                                                                title="Delete Task"
-                                                            >
-                                                                <Trash2 className="h-4 w-4" />
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                )}
+                                                        </Draggable>
+                                                    );
+                                                })}
+                                                {provided.placeholder}
                                             </div>
-                                        );
-                                    })}
-                                </div>
+                                        )}
+                                    </Droppable>
+                                </DragDropContext>
                             )}
                         </CardContent>
                     </Card>

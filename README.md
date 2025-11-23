@@ -134,6 +134,73 @@ Here is how you can use MAOSM to build a simple software project.
     python projects/snake_game/snake.py
     ```
 
+## Advanced: CLI Coding Assistants
+
+MAOSM can integrate with external CLI-based coding assistants as specialized tools that executor agents can use to solve complex coding tasks.
+
+### Supported Assistants
+
+- **Codex CLI** - OpenAI's command-line coding assistant
+- **Claude Code** - Anthropic's agentic coding tool with best-in-class reasoning
+- **Gemini CLI** - Google's AI coding assistant with multimodal capabilities
+
+### Installation
+
+Each tool must be installed globally via npm:
+
+```bash
+# Install one or more:
+npm install -g @openai/codex-cli
+npm install -g @anthropic/claude-code
+npm install -g @google/gemini-cli
+```
+
+### Configuration
+
+Enable the tools in your `.env`:
+
+```bash
+# Enable Codex CLI
+ENABLE_CODEX_CLI=True
+OPENAI_API_KEY=sk-...
+
+# Enable Claude Code CLI (requires Claude Pro/Max subscription)
+ENABLE_CLAUDE_CODE=True
+ANTHROPIC_API_KEY=sk-ant-...
+
+# Enable Gemini CLI (free tier available)
+ENABLE_GEMINI_CLI=True
+GOOGLE_API_KEY=...
+```
+
+### How It Works
+
+- Each CLI tool runs as a **subprocess** with isolated configuration
+- Configuration files (`~/.codex`, `~/.claude`, etc.) are copied to the working directory
+- Executor agents can delegate complex tasks to these assistants
+- Changes are made directly in the working directory
+
+### Example Use Case
+
+**Task**: "Refactor the codebase to use async/await pattern"
+
+The executor agent can choose to use the `claude_assistant` tool:
+
+```json
+{
+  "action": "claude_assistant",
+  "args": {
+    "task_description": "Refactor all synchronous code to use async/await pattern. Ensure backward compatibility and update tests."
+  }
+}
+```
+
+Claude Code CLI will autonomously:
+1. Analyze the codebase
+2. Refactor the code across multiple files
+3. Update relevant tests
+4. The executor agent validates the changes
+
 ## Troubleshooting
 
 -   **Server Timeout**: If plans take too long to generate, increase `LLM_TIMEOUT` in `maosm/orchestrator/config.py` or `.env`.

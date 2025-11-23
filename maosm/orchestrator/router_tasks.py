@@ -110,10 +110,15 @@ async def update_task(task_id: str, task_update: schemas.TaskUpdate, db: AsyncSe
     await db.refresh(task)
     return task
 
-@router.delete("/{task_id}")
-async def delete_task(task_id: str, db: AsyncSession = Depends(get_db)):
+    await db.delete(task)
+    await db.commit()
+    return {"message": "Task deleted successfully"}
+
+
+@router.put("/{task_id}/order")
+async def update_task_order(task_id: str, new_order: int, db: AsyncSession = Depends(get_db)):
     """
-    Delete a task.
+    Update the display order of a task.
     """
     result = await db.execute(select(Task).where(Task.id == task_id))
     task = result.scalars().first()
@@ -121,6 +126,7 @@ async def delete_task(task_id: str, db: AsyncSession = Depends(get_db)):
     if not task:
         raise HTTPException(status_code=404, detail=f"Task {task_id} not found")
 
-    await db.delete(task)
+    task.display_order = new_order
     await db.commit()
-    return {"message": "Task deleted successfully"}
+    
+    return {"message": "Task order updated", "task_id": task_id, "new_order": new_order}

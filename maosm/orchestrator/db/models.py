@@ -12,16 +12,18 @@ class Plan(Base):
     name = Column(String, nullable=False)
     description = Column(Text)
     assumptions = Column(Text)
+    constraints = Column(Text)
     risks = Column(Text)
     working_directory = Column(String, nullable=True)
     status = Column(String, default='created') # created, running, paused, completed, failed
     created_at = Column(TIMESTAMP, default=lambda: datetime.now(UTC))
-    tasks = relationship("Task", back_populates="plan")
+    tasks = relationship("Task", back_populates="plan", order_by="Task.display_order")
 
 class Task(Base):
     __tablename__ = 'tasks'
     id = Column(String, primary_key=True)
     plan_id = Column(String, ForeignKey('plans.id'), nullable=False)
+    order = Column(Integer, default=0)
     title = Column(String, nullable=False)
     description = Column(Text)
     inputs = Column(Text)
@@ -33,6 +35,7 @@ class Task(Base):
     status = Column(String, default='pending')  # pending, running, completed, failed, dlq
     retry_count = Column(Integer, default=0)  # Track retry attempts
     last_error = Column(Text, nullable=True)  # Store last error message
+    display_order = Column(Integer, default=0)  # Display order in UI
     created_at = Column(TIMESTAMP, default=lambda: datetime.now(UTC))
     updated_at = Column(TIMESTAMP, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC))
     plan = relationship("Plan", back_populates="tasks")
