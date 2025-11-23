@@ -11,6 +11,7 @@ const navigation = [
     { name: 'Tasks', href: '/tasks', icon: ListTodo },
     { name: 'DLQ', href: '/dlq', icon: AlertTriangle },
     { name: 'Memory', href: '/memory', icon: Brain },
+    { name: 'Settings', href: '/settings', icon: Settings },
 ];
 
 export function Sidebar() {
