@@ -9,6 +9,8 @@ from . import (
     router_llm,
     router_memory,
     router_plans,
+    router_settings,
+    router_system,
     router_tasks,
     router_tools,
 )
@@ -82,6 +84,8 @@ app.include_router(router_tools.router)
 app.include_router(router_llm.router)
 app.include_router(router_knowledge.router)
 app.include_router(router_memory.router)
+app.include_router(router_settings.router)
+app.include_router(router_system.router)
 
 
 @app.get("/")

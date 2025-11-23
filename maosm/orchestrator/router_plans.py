@@ -176,3 +176,104 @@ async def pause_plan(plan_id: str, db: AsyncSession = Depends(get_db)):
     await db.commit()
 
     return {"status": "paused", "message": f"Plan {plan_id} paused successfully"}
+
+
+@router.post("/{plan_id}/stop", status_code=200)
+async def stop_plan(plan_id: str, db: AsyncSession = Depends(get_db)):
+    """
+    Stops a plan and all its running tasks.
+    Sets plan status to 'paused' and marks all in_progress tasks as 'pending'.
+    """
+    # Get plan with tasks
+    result = await db.execute(
+        select(Plan).options(selectinload(Plan.tasks)).where(Plan.id == plan_id)
+    )
+    plan = result.scalars().one_or_none()
+
+    if not plan:
+        raise HTTPException(status_code=404, detail="Plan not found")
+
+    # Count tasks that will be stopped
+    stopped_count = 0
+    for task in plan.tasks:
+        if task.status == 'in_progress':
+            task.status = 'pending'
+            stopped_count += 1
+
+    # Set plan to paused
+    plan.status = 'paused'
+    await db.commit()
+
+    return {
+        "status": "stopped",
+        "message": f"Plan {plan_id} stopped successfully",
+        "tasks_stopped": stopped_count
+    }
+
+
+@router.put("/{plan_id}/working-directory", status_code=200)
+async def change_working_directory(
+    plan_id: str,
+    new_directory: str,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Changes the working directory for a plan.
+    Resets all tasks to 'pending' status and clears errors.
+    The new directory must be empty or non-existent.
+    """
+    import os
+    from pathlib import Path
+
+    # Get plan with tasks
+    result = await db.execute(
+        select(Plan).options(selectinload(Plan.tasks)).where(Plan.id == plan_id)
+    )
+    plan = result.scalars().one_or_none()
+
+    if not plan:
+        raise HTTPException(status_code=404, detail="Plan not found")
+
+    # Validate new directory
+    new_path = Path(new_directory).resolve()
+    
+    if new_path.exists():
+        # Check if directory is empty
+        if list(new_path.iterdir()):
+            raise HTTPException(
+                status_code=400,
+                detail="Directory must be empty. Choose a different directory or create a new one."
+            )
+    else:
+        # Create the directory
+        try:
+            new_path.mkdir(parents=True, exist_ok=True)
+        except Exception as e:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Could not create directory: {str(e)}"
+            )
+
+    # Update plan's working directory
+    plan.working_directory = str(new_path)
+
+    # Reset all tasks
+    reset_count = 0
+    for task in plan.tasks:
+        if task.status != 'pending':
+            task.status = 'pending'
+            task.retry_count = 0
+            task.last_error = None
+            reset_count += 1
+
+    # Set plan to created status (needs manual start)
+    plan.status = 'created'
+
+    await db.commit()
+
+    return {
+        "message": "Working directory changed successfully",
+        "new_directory": str(new_path),
+        "tasks_reset": reset_count,
+        "note": "All tasks have been reset to pending. Click 'Start' to begin execution."
+    }
